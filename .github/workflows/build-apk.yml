@@ -1,0 +1,62 @@
+name: Android APK Olustur
+
+on:
+  push:
+    branches: [ "**" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    steps:
+      - name: Kaynak kodunu cek
+        uses: actions/checkout@v4
+
+      - name: Proje kok klasorunu bul ve ayarla
+        shell: bash
+        run: |
+          if [ -f "settings.gradle.kts" ] || [ -f "settings.gradle" ]; then
+            PROJ_DIR="."
+          else
+            FOUND_SETTINGS=$(find . -maxdepth 3 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1)
+            if [ -z "$FOUND_SETTINGS" ]; then
+              echo "HATA: settings.gradle(.kts) bulunamadi! Mevcut icerik:"
+              ls -la
+              exit 1
+            fi
+            PROJ_DIR="$(dirname "$FOUND_SETTINGS")"
+          fi
+          echo "Kullanilan proje klasoru: $PROJ_DIR"
+          echo "PROJ_DIR=$PROJ_DIR" >> "$GITHUB_ENV"
+
+      - name: JDK 17 Kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Gradle 8.7 Kur
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Android SDK lisanslarini kabul et
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+          mkdir -p "$SDK_ROOT/licenses"
+          printf "8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n" > "$SDK_ROOT/licenses/android-sdk-license"
+          printf "84831b9409646a918e30573bab4c9c91346d8abd\n504667f4c0de7af1a06de9f4b1727b84351f2910\n" > "$SDK_ROOT/licenses/android-sdk-preview-license"
+
+      - name: Debug APK Derle
+        shell: bash
+        run: gradle -p "$PROJ_DIR" assembleDebug --no-daemon --stacktrace
+
+      - name: APK Dosyasini Yukle (Indirilebilir Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: IG-Takipci-Fark-Bulucu-v2.5-APK
+          path: "**/app/build/outputs/apk/debug/app-debug.apk"
